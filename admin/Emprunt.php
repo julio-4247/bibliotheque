@@ -1,0 +1,147 @@
+<?php
+// Inclusion du fichier de connexion à la base de données
+require_once '../config/database.php';
+
+// Vous pouvez ajouter ici des vérifications de session si nécessaire
+// session_start();
+// if (!isset($_SESSION['user_id'])) {
+//     header('Location: login.php');
+//     exit();
+// }
+?>
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liste des Emprunts</title>
+    <!-- Lien vers Bootstrap pour le style -->
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <!-- Votre fichier CSS personnalisé -->
+    <link rel="stylesheet" href="../assets/css/Emprunt.css">
+     <link rel="icon" type="image/png" sizes="32x32" href="../assets/images/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="../assets/images/favicon-16x16.png">
+    <link rel="stylesheet" href="Chargement.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+
+<body>
+    <!-- Vidéo de fond -->
+    <video autoplay muted loop class="background-video">
+        <source src="../assets/videos/reading.mp4" type="video/mp4">
+        Votre navigateur ne supporte pas les vidéos HTML5.
+    </video>
+
+    <!-- En-tête -->
+    <header class="container mt-4">
+        <div class="d-flex justify-content-between align-items-center">
+            <div class="logo">
+                <a href="./adminges.php">
+                    <img src="../assets/images/logo upa.jpg" alt="Logo" width="100">
+                </a>
+            </div>
+            <div class="header-title text-white">
+                <h1>Liste des Emprunts</h1>
+                <p>Consultez les emprunts de livres.</p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Section pour les messages d'alerte -->
+    <div class="container mt-3">
+        <div id="alertMessage" class="alert d-none" role="alert"></div>
+    </div>
+
+    <!-- Liste des emprunts -->
+    <section id="borrowed-books" class="container mt-4">
+        <div class="card">
+            <div class="card-header">
+                <h2>Liste des Emprunts</h2>
+            </div>
+            <div class="card-body">
+                <table class="table table-striped" id="borrowed-books-table">
+                    <thead>
+                        <tr>
+                            <th>Titre</th>
+                            <th>Auteur</th>
+                            <th>Date d'emprunt</th>
+                            <th>Date de retour</th>
+                            <th>Nom de l'emprunteur</th>
+                            <th>Badge de l'emprunteur</th>
+                        </tr>
+                    </thead>
+                    <tbody id="borrowed-books-body">
+                        <!-- Les livres empruntés seront insérés ici par JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- Spinner de chargement -->
+    <div id="loading" class="spinner" style="display:none;"></div>
+
+    <!-- Inclusion de jQuery, Popper.js et Bootstrap JS pour les fonctionnalités dynamiques -->
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"></script>
+    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
+
+    <!-- Inclusion d'Axios pour les requêtes HTTP -->
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+    <!-- Votre fichier JavaScript personnalisé -->
+    <script>
+        // Fonction pour afficher/masquer le spinner de chargement
+        function showLoading() {
+            document.getElementById('loading').style.display = 'block';
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        // Fonction pour récupérer les livres empruntés
+        const apiUrl = "http://127.0.0.1:8080/api/livres";
+
+        function loadBorrowedBooks() {
+            showLoading();
+            axios.get(`${apiUrl}/emprunts`)
+                .then(response => {
+                    hideLoading();
+                    const books = response.data;
+                    const borrowedBooksBody = document.getElementById("borrowed-books-body");
+                    borrowedBooksBody.innerHTML = "";
+
+                    if (books.length === 0) {
+                        borrowedBooksBody.innerHTML = "<tr><td colspan='6'>Aucun emprunt trouvé.</td></tr>";
+                    } else {
+                        books.forEach(book => {
+                            const borrowedBookItem = `
+                                <tr>
+                                    <td>${book.titre}</td>
+                                    <td>${book.auteur}</td>
+                                    <td>${new Date(book.borrowDate).toLocaleDateString()}</td>
+                                    <td>${new Date(book.returnDate).toLocaleDateString()}</td>
+                                    <td>${book.nom}</td>
+                                    <td>${book.email}</td>
+                                </tr>
+                            `;
+                            borrowedBooksBody.innerHTML += borrowedBookItem;
+                        });
+                    }
+                })
+                .catch(error => {
+                    hideLoading();
+                    console.error("Erreur lors de la récupération des emprunts:", error);
+                });
+        }
+
+        // Initialiser la page
+        document.addEventListener("DOMContentLoaded", () => {
+            loadBorrowedBooks(); // Charger les livres empruntés au chargement de la page
+        });
+    </script>
+</body>
+
+</html>
