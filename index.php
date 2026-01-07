@@ -103,8 +103,8 @@ try {
             --secondary: #3f37c9;
             --accent: #d7791bff;
             --success: #2341d7ff;
-            --dark: #1e1e2c;
-            --darker: #14141f;
+            --dark: #72727fff;
+            --darker: #32323eff;
             --light: #f8f9fa;
             --gray: #6c757d;
             --gray-light: #adb5bd;
@@ -127,6 +127,7 @@ try {
             color: var(--light);
             overflow-x: hidden;
             line-height: 1.6;
+        
         }
 
         /* Background avec particules animées */
@@ -150,7 +151,7 @@ try {
         .particle {
             position: absolute;
             border-radius: 50%;
-            background: rgba(67, 97, 238, 0.1);
+            background: rgba(202, 127, 35, 0.1);
             animation: float 15s infinite linear;
         }
 
@@ -187,19 +188,19 @@ try {
         .logo-header {
             display: flex;
             align-items: center;
-            gap: 1rem;
+            gap: 2rem;
         }
 
         .logos-container {
             display: flex;
             align-items: center;
-            gap: 0.75rem;
+            gap: 2.3rem;
         }
 
         .logo-img {
-            width: 50px;
-            height: 50px;
-            border-radius: 12px;
+            width: 70px;
+            height: 70px;
+            border-radius: 9px;
             object-fit: cover;
             border: 2px solid rgba(67, 97, 238, 0.3);
             transition: var(--transition);
@@ -229,7 +230,7 @@ try {
         .stats-btn {
             background: rgba(67, 97, 238, 0.1);
             border: 1px solid rgba(67, 97, 238, 0.3);
-            color: var(--primary-light);
+            color: #ffffff;
             padding: 0.75rem 1.5rem;
             border-radius: var(--border-radius-sm);
             font-weight: 500;
@@ -246,10 +247,10 @@ try {
         }
 
         .menu-btn {
-            width: 45px;
-            height: 45px;
+            width: 10px;
+            height: 10px;
             border: none;
-            background: rgba(67, 97, 238, 0.1);
+            background: rgba(92, 92, 131, 0.8);
             border-radius: 12px;
             cursor: pointer;
             display: flex;
@@ -258,7 +259,7 @@ try {
             align-items: center;
             gap: 5px;
             transition: var(--transition);
-            border: 1px solid rgba(67, 97, 238, 0.2);
+        
         }
 
         .menu-btn:hover {
@@ -267,9 +268,8 @@ try {
         }
 
         .menu-dot {
-            width: 5px;
-            height: 5px;
-            background: var(--primary);
+            width: 2px;
+            height: 2px;
             border-radius: 50%;
         }
 
@@ -277,11 +277,11 @@ try {
             position: absolute;
             top: 70px;
             right: 3rem;
-            background: rgba(30, 30, 44, 0.95);
+            /* background: rgba(30, 30, 44, 0.95); */
             backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: var(--border-radius);
-            padding: 0.5rem;
+            padding: 0.01rem;
             min-width: 200px;
             opacity: 0;
             visibility: hidden;
@@ -302,7 +302,7 @@ try {
             border-radius: var(--border-radius-sm);
             cursor: pointer;
             transition: var(--transition);
-            color: var(--light);
+         
             font-size: 0.95rem;
             display: flex;
             align-items: center;
@@ -310,7 +310,7 @@ try {
         }
 
         .menu-item:hover {
-            background: rgba(67, 97, 238, 0.1);
+       
             color: var(--primary-light);
         }
 
@@ -345,7 +345,7 @@ try {
             border-radius: 50px;
             width: fit-content;
             font-size: 0.9rem;
-            color: var(--primary-light);
+            color: #ffffff;
             font-weight: 600;
         }
 
@@ -419,12 +419,13 @@ try {
             display: flex;
             flex-direction: column;
             gap: 2rem;
-            background: rgba(30, 30, 44, 0.6);
+            background: url("./assets/images/book6.jpg");
             backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            border: 2px solid White;
             border-radius: var(--border-radius);
             padding: 3rem;
-            box-shadow: var(--shadow-lg);
+            box-shadow: 0 5px 5PX 0px #ad5906ff;
+          
         }
 
         .action-title {
@@ -476,6 +477,9 @@ try {
             background: linear-gradient(135deg, var(--primary), var(--secondary));
             color: white;
             box-shadow: 0 10px 30px rgba(67, 97, 238, 0.3);
+             padding: 1rem 1rem;
+                 width: 50%;
+            height: 50%;
         }
 
         .btn-admin:hover {
@@ -487,6 +491,10 @@ try {
             background: linear-gradient(135deg, var(--success), #3a86ff);
             color: white;
             box-shadow: 0 10px 30px rgba(76, 201, 240, 0.3);
+              padding: 1rem 1rem;
+                 width: 50%;
+            height: 50%;
+             margin-left: 10rem;
         }
 
         .btn-user:hover {
@@ -498,6 +506,10 @@ try {
             background: linear-gradient(135deg, var(--accent), #b5179e);
             color: white;
             box-shadow: 0 10px 30px rgba(247, 37, 133, 0.3);
+              padding: 1rem 1rem;
+                 width: 50%;
+            height: 50%;
+        margin-left: 18rem;
         }
 
         .btn-stats:hover {
@@ -796,7 +808,7 @@ try {
         }
     </style>
 </head>
-<body style="../assets/images/book6.jpg">
+<body style="./assets/images/logo upa.jpg">
     <!-- Background avec particules animées -->
     <div class="bg-container">
         <div class="bg-particles" id="particles"></div>
@@ -807,7 +819,6 @@ try {
         <div class="logo-header">
             <div class="logos-container">
                 <img class="logo-img" src="./assets/images/logo upa.jpg" alt="Logo Bibliothécaire" onerror="this.src='https://via.placeholder.com/50'">
-                <img class="logo-img" src="./assets/images/logo etablissement.jpg" alt="Logo Établissement" onerror="this.src='https://via.placeholder.com/50'">
             </div>
             <h1 class="site-title"><?php echo defined('SITE_NAME') ? SITE_NAME : 'Bibliothèque Universitaire'; ?></h1>
         </div>
@@ -824,8 +835,8 @@ try {
         </div>
         <div class="dropdown-menu" id="dropdownMenu">
             <div class="menu-item" onclick="showCreateUserModal()">
-                <span>👤</span>
-                <span>Créer un utilisateur</span>
+
+                <span>..</span>
             </div>
         </div>
     </header>
@@ -836,7 +847,7 @@ try {
         <section class="info-section">
             <div class="welcome-badge">
                 <span>📚</span>
-                <span>Bienvenue dans votre bibliothèque</span>
+                <span>Bienvenue</span>
             </div>
             
             <div>

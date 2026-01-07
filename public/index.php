@@ -1,5 +1,5 @@
 <?php
-require_once '../config/database.php';
+require_once __DIR__ . '/../config/database.php';
 session_start();
 
 $message = '';
@@ -38,14 +38,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
         $message = '⚠️ Veuillez remplir tous les champs obligatoires.';
     } else {
         try {
+            // VÉRIFICATION : Vérifier d'abord si l'utilisateur existe
             $stmt = $pdo->prepare("SELECT * FROM utilisateurs WHERE id = ?");
             $stmt->execute([$user_id]);
             $utilisateur = $stmt->fetch();
             
             if (!$utilisateur) {
                 $messageType = 'error';
-                $message = '❌ Utilisateur non trouvé.';
+                $message = '❌ Utilisateur non trouvé. ID: ' . htmlspecialchars($user_id);
             } else {
+                // VÉRIFICATION : Si élève EXTERNE, vérifier l'abonnement
+                $est_interne = empty($utilisateur['age']) || $utilisateur['age'] === '' || $utilisateur['age'] === null;
+                
+                if (!$est_interne) {
+                    // Élève EXTERNE - vérification abonnement obligatoire
+                    $mois_actuel = date('n');
+                    $annee_actuelle = date('Y');
+                    
+                    $stmt = $pdo->prepare("
+                        SELECT id, montant FROM abonnements 
+                        WHERE utilisateur_id = ? 
+                        AND mois = ? 
+                        AND annee = ? 
+                        AND statut = 'actif'
+                    ");
+                    $stmt->execute([$user_id, $mois_actuel, $annee_actuelle]);
+                    $abonnement = $stmt->fetch();
+                    
+                    if (!$abonnement) {
+                        $montant = 0;
+                        switch ($utilisateur['age']) {
+                            case '6-12 ans': $montant = 3000; break;
+                            case '13-17 ans': $montant = 6000; break;
+                            case '18 ans +': $montant = 10000; break;
+                            default: $montant = 0;
+                        }
+                        
+                        $messageType = 'error';
+                        $message = '❌ EMPRUNT REFUSÉ : Élève EXTERNE détecté<br>'
+                                 . '📋 Tranche d\'âge : ' . htmlspecialchars($utilisateur['age']) . '<br>'
+                                 . '💰 Abonnement requis : ' . number_format($montant, 0, ',', ' ') . ' Ar/mois<br><br>'
+                                 . '<a href="../api/gestion_abonnements.php" style="color: #991b1b; text-decoration: underline; font-weight: bold;">'
+                                 . '👉 CLIQUEZ ICI POUR PAYER L\'ABONNEMENT</a>';
+                        
+                        goto skip_emprunt;
+                    }
+                }
+                
+                // Récupérer les infos du livre
                 $stmt = $pdo->prepare("
                     SELECT l.*, c.nom as categorie 
                     FROM livres l 
@@ -57,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                 
                 if (!$livre) {
                     $messageType = 'error';
-                    $message = '❌ Livre non trouvé.';
+                    $message = '❌ Livre non trouvé. ID: ' . htmlspecialchars($livre_id);
                 } elseif ($livre['quantite_disponible'] <= 0) {
                     $messageType = 'error';
                     $message = '❌ Ce livre n\'est pas disponible actuellement.';
@@ -77,11 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                         
                         // DÉLAI D'EMPRUNT FIXE DE 15 JOURS
                         $jours_emprunt = 15;
-                        
-                        // Calcul de la date de retour
                         $date_retour_calculee = date('Y-m-d', strtotime($date_emprunt . ' + ' . $jours_emprunt . ' days'));
-                        
-                        // Utiliser la date calculée automatiquement
                         $date_retour = $date_retour_calculee;
                         
                         $stmt = $pdo->prepare("
@@ -104,15 +140,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                         
                         $pdo->commit();
                         
+                        $type_eleve = $est_interne ? 'interne (gratuit)' : 'externe (abonné)';
                         $messageType = 'success';
-                        $message = '✅ Emprunt enregistré avec succès pour ' . $utilisateur['prenom'] . ' ' . $utilisateur['nom'] . ' !';
+                        $message = '✅ Emprunt enregistré avec succès pour ' . $utilisateur['prenom'] . ' ' . $utilisateur['nom'] . ' (Élève ' . $type_eleve . ') !';
                         
-                        // Réinitialiser le formulaire
                         $_POST = [];
                         $livre_prefilled = null;
                     }
                 }
             }
+            
+            skip_emprunt:
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -124,6 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
     }
 }
 ?>
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -132,22 +171,74 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
     <title>📝 Formulaire d'Emprunt - Bibliothèque</title>
     <link rel="stylesheet" href="../assets/css/style.css">
     <link rel="icon" type="image/png" sizes="32x32" href="../assets/images/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="../assets/images/favicon-16x16.png">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        .badge {
-            display: inline-block;
-            padding: 4px 8px;
-            border-radius: 12px;
-            font-size: 0.75em;
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            text-align: center;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+        .header h1 { color: #667eea; font-size: 2.5rem; margin-bottom: 10px; }
+        .header p { color: #6b7280; font-size: 1.1rem; }
+        
+        .alert {
+            padding: 15px 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+        .alert-success { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+        .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+        .alert-warning { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+        .alert-info { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
+        
+        .form-card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+        .form-card h2 { color: #667eea; margin-bottom: 25px; }
+        
+        .form-group { margin-bottom: 20px; }
+        .form-group.full-width { grid-column: 1 / -1; }
+        .form-group label {
+            display: block;
             font-weight: 600;
-            margin-left: 8px;
+            color: #374151;
+            margin-bottom: 8px;
+        }
+        .required { color: #ef4444; }
+        
+        .form-group input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 1rem;
+            transition: all 0.3s;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
         }
         
-        .badge-standard {
-            background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
-            color: #059669;
-            border: 1px solid #059669;
+        .input-hint {
+            font-size: 0.85rem;
+            color: #6b7280;
+            margin-top: 5px;
         }
         
         .info-card {
@@ -158,62 +249,101 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             background: #f9fafb;
             display: none;
         }
-        
-        .info-card.active {
-            display: block;
-        }
-        
+        .info-card.active { display: block; }
         .info-card.success {
             border-color: #10b981;
             background: #f0fdf4;
+        }
+        .info-card.warning {
+            border-color: #ef4444;
+            background: #fef2f2;
+        }
+        .info-card.error {
+            border-color: #ef4444;
+            background: #fef2f2;
+        }
+        
+        .info-card h4 {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            color: #111827;
         }
         
         .info-row {
             display: flex;
             justify-content: space-between;
-            align-items: center;
             padding: 6px 0;
             border-bottom: 1px solid #e5e7eb;
         }
+        .info-row:last-child { border-bottom: none; }
+        .info-label { font-weight: 500; color: #374151; }
+        .info-value { font-weight: 600; color: #111827; }
         
-        .info-row:last-child {
-            border-bottom: none;
-        }
-        
-        .info-label {
-            font-weight: 500;
-            color: #374151;
-        }
-        
-        .info-value {
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
             font-weight: 600;
-            color: #111827;
+            margin-left: 8px;
         }
-        
-        .success-card {
-            background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-            border: 2px solid #10b981;
-            border-radius: 16px;
-            padding: 24px;
-            margin-bottom: 24px;
-        }
-        
-        .success-card h3 {
+        .badge-standard {
+            background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
             color: #059669;
-            margin-bottom: 16px;
+            border: 1px solid #059669;
+        }
+        
+        .student-type-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 600;
+            margin-left: 10px;
+        }
+        .type-interne {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+        .type-externe {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        .abonnement-warning {
+            background: #fef2f2;
+            border: 2px solid #ef4444;
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 10px;
+            color: #991b1b;
+            font-weight: 600;
+            text-align: center;
+        }
+        .abonnement-ok {
+            background: #f0fdf4;
+            border: 2px solid #10b981;
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 10px;
+            color: #065f46;
+            font-weight: 600;
+            text-align: center;
+        }
+        .abonnement-interne {
+            background: #eff6ff;
+            border: 2px solid #1e40af;
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 10px;
+            color: #1e40af;
+            font-weight: 600;
             text-align: center;
         }
         
-        .info-note {
-            margin-top: 16px;
-            padding: 12px;
-            background: #d1fae5;
-            border-radius: 8px;
-            text-align: center;
-            font-weight: 500;
-            color: #065f46;
-        }
-
         .nav-menu {
             display: flex;
             gap: 15px;
@@ -221,7 +351,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             flex-wrap: wrap;
             justify-content: center;
         }
-        
         .nav-btn {
             padding: 12px 24px;
             text-decoration: none;
@@ -230,21 +359,111 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             transition: all 0.3s;
             text-align: center;
         }
-        
         .nav-btn.primary {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
         }
-        
         .nav-btn.secondary {
             background: #ffffff;
             color: #000000;
             border: 2px solid #000000;
         }
-        
         .nav-btn:hover {
             transform: translateY(-2px);
             box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .btn-primary {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 20px;
+        }
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .btn-success {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 20px;
+        }
+        .btn-success:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(16, 185, 129, 0.4);
+        }
+        
+        .btn-danger {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: not-allowed;
+            transition: all 0.3s;
+            margin-top: 20px;
+            opacity: 0.5;
+        }
+        
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        
+        @media (max-width: 768px) {
+            .form-grid { grid-template-columns: 1fr; }
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .student-details {
+            background: #f8fafc;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 10px;
+        }
+        
+        .student-details h5 {
+            margin-bottom: 10px;
+            color: #374151;
         }
     </style>
 </head>
@@ -257,6 +476,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
             <div class="nav-menu">
                 <a href="livres.php" class="nav-btn secondary">📚 Catalogue</a>
                 <a href="../api/get_emprunts.php" class="nav-btn primary">📊 Gestion des Emprunts</a>
+       
                 <a href="../index.php" class="nav-btn secondary">🏠 Accueil</a>
             </div>
         </div>
@@ -281,48 +501,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                         <input 
                             type="text" 
                             id="student_matricule" 
-                            placeholder="Ex: ETU2024001"
+                            placeholder="Ex: ETU2024001 ou 511"
                             autocomplete="off"
                             required
                         >
                         <div class="input-hint">💡 Tapez le matricule exact de l'étudiant</div>
                         
                         <div id="student-info-card" class="info-card">
-                            <h4 style="margin-bottom: 10px;">👤 Informations de l'étudiant</h4>
-                            <div class="info-row">
-                                <span class="info-label">Matricule:</span>
-                                <span id="info-matricule" class="info-value">-</span>
-                            </div>
-                            <div class="info-row">
-                                <span class="info-label">Nom complet:</span>
-                                <span id="info-nom" class="info-value">-</span>
-                            </div>
-                            <div class="info-row">
-                                <span class="info-label">Contact:</span>
-                                <span id="info-contact" class="info-value">-</span>
-                            </div>
-                            <div class="info-row">
-                                <span class="info-label">Adresse:</span>
-                                <span id="info-adresse" class="info-value">-</span>
-                            </div>
+                            <!-- Les informations de l'étudiant seront affichées ici par JavaScript -->
                         </div>
                     </div>
 
                     <!-- Recherche Livre -->
                     <div class="form-group full-width">
                         <label for="livre_search">📚 ID du Livre <span class="required">*</span></label>
-                        <input 
-                            type="text" 
-                            id="livre_search" 
-                            placeholder="Ex: 1 ou 42"
-                            autocomplete="off"
-                            <?php if ($livre_prefilled): ?>value="<?php echo $livre_prefilled['id']; ?>"<?php endif; ?>
-                            required
-                        >
+                      <input 
+                    type="text" 
+                    id="livre_search" 
+                    placeholder="Ex: 1 (ID) ou LIV001 (ID matériel)"
+                    autocomplete="off"
+                    <?php if ($livre_prefilled): ?>value="<?php echo $livre_prefilled['id']; ?>"<?php endif; ?>
+                    required
+                >
+                <div class="input-hint">💡 Tapez l'ID numérique (ex: 1) ou l'ID matériel (ex: LIV001)</div>
                         <div class="input-hint">💡 Tapez l'ID exact du livre</div>
                         
                         <div id="livre-info-card" class="info-card <?php echo $livre_prefilled ? 'active' : ''; ?>">
-                            <h4 style="margin-bottom: 10px;">📖 Informations du livre</h4>
+                            <h4>📖 Informations du livre</h4>
                             <div class="info-row">
                                 <span class="info-label">ID:</span>
                                 <span id="livre-info-id" class="info-value"><?php echo $livre_prefilled ? $livre_prefilled['id'] : '-'; ?></span>
@@ -339,13 +544,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                                 <span class="info-label">Type:</span>
                                 <span id="livre-info-type" class="info-value">
                                     <?php if ($livre_prefilled): ?>
-                                        <?php
-                                        $type_livre = 'Standard';
-                                        $duree_emprunt = '15 jours';
-                                        $badge_class = 'badge-standard';
-                                        ?>
-                                        <?php echo $type_livre; ?>
-                                        <span class="badge <?php echo $badge_class; ?>"><?php echo $duree_emprunt; ?></span>
+                                        <?php echo htmlspecialchars($livre_prefilled['categorie']); ?> <span class="badge badge-standard">15 jours</span>
                                     <?php else: ?>
                                         -
                                     <?php endif; ?>
@@ -369,186 +568,278 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit'])) {
                         <label for="date_retour">📅 Date de Retour <span class="required">*</span></label>
                         <input type="date" id="date_retour" name="date_retour" 
                                value="<?php echo date('Y-m-d', strtotime('+15 days')); ?>" required readonly>
-                        <div class="input-hint" id="date-hint">📌 Retour dans 15 jours (Délai standard)</div>
+                        <div class="input-hint">📌 Retour dans 15 jours (Délai standard)</div>
                     </div>
                 </div>
 
                 <button type="submit" name="submit" class="btn-primary" id="submitBtn" disabled>
-                    ✅ Enregistrer l'Emprunt
+                    ⏳ Veuillez sélectionner un étudiant et un livre
                 </button>
             </form>
         </div>
     </div>
 
-    <script>
-        const studentInput = document.getElementById('student_matricule');
-        const livreInput = document.getElementById('livre_search');
-        const userIdInput = document.getElementById('user_id');
-        const livreIdInput = document.getElementById('livre_id');
-        const studentInfoCard = document.getElementById('student-info-card');
-        const livreInfoCard = document.getElementById('livre-info-card');
-        const dateEmpruntInput = document.getElementById('date_emprunt');
-        const dateRetourInput = document.getElementById('date_retour');
-        const submitBtn = document.getElementById('submitBtn');
-        const dateHint = document.getElementById('date-hint');
-        
-        let currentLivre = <?php echo $livre_prefilled ? json_encode($livre_prefilled) : 'null'; ?>;
-        let currentStudent = null;
+<script>
+// CONFIGURATION DES URLs
+const API_BASE_URL = '/BIBLIOTHEQUE/api/';
 
-        // Recherche étudiant par matricule exact
-        studentInput.addEventListener('blur', function() {
-            const matricule = this.value.trim().toUpperCase();
-            
-            if (matricule.length === 0) {
-                studentInfoCard.classList.remove('active');
-                userIdInput.value = '';
-                checkFormValidity();
-                return;
+// Éléments DOM
+const studentInput = document.getElementById('student_matricule');
+const livreInput = document.getElementById('livre_search');
+const userIdInput = document.getElementById('user_id');
+const livreIdInput = document.getElementById('livre_id');
+const studentInfoCard = document.getElementById('student-info-card');
+const livreInfoCard = document.getElementById('livre-info-card');
+const submitBtn = document.getElementById('submitBtn');
+
+let currentLivre = <?php echo $livre_prefilled ? json_encode($livre_prefilled) : 'null'; ?>;
+let currentStudent = null;
+let peutEmprunter = false;
+
+// RECHERCHE ÉTUDIANT
+studentInput.addEventListener('blur', function() {
+    const matricule = this.value.trim();
+    
+    if (matricule.length === 0) {
+        resetStudentInfo();
+        return;
+    }
+
+    console.log("🔍 Recherche étudiant:", matricule);
+    
+    // Afficher le loading
+    studentInfoCard.innerHTML = '<div style="text-align: center; padding: 20px;"><div class="loading"></div> Recherche de l\'étudiant en cours...</div>';
+    studentInfoCard.classList.add('active');
+
+    // Appel AJAX
+    fetch(`${API_BASE_URL}ajax_search_students.php?matricule=${encodeURIComponent(matricule)}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Erreur HTTP: ${response.status}`);
             }
-
-            fetch('ajax_search_students.php?matricule=' + encodeURIComponent(matricule))
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success && data.student) {
-                        currentStudent = data.student;
-                        displayStudentInfo(data.student);
-                    } else {
-                        studentInfoCard.classList.remove('active');
-                        userIdInput.value = '';
-                        alert('❌ Aucun étudiant trouvé avec ce matricule: ' + matricule);
-                    }
-                    checkFormValidity();
-                })
-                .catch(error => {
-                    console.error('Erreur:', error);
-                    alert('❌ Erreur de recherche');
-                });
-        });
-
-        // Recherche livre par ID exact
-        livreInput.addEventListener('blur', function() {
-            const livreId = this.value.trim();
-            
-            if (livreId.length === 0) {
-                livreInfoCard.classList.remove('active');
-                livreIdInput.value = '';
-                currentLivre = null;
-                checkFormValidity();
-                return;
-            }
-
-            fetch('ajax_search_livre.php?id=' + encodeURIComponent(livreId))
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Erreur HTTP: ' + response.status);
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    console.log('Réponse livre:', data);
-                    if (data.success && data.livre) {
-                        currentLivre = data.livre;
-                        displayLivreInfo(data.livre);
-                        updateDates(data.livre);
-                    } else {
-                        livreInfoCard.classList.remove('active');
-                        livreIdInput.value = '';
-                        currentLivre = null;
-                        alert('❌ ' + (data.message || 'Aucun livre trouvé avec cet ID: ' + livreId));
-                    }
-                    checkFormValidity();
-                })
-                .catch(error => {
-                    console.error('Erreur complète:', error);
-                    livreInfoCard.classList.remove('active');
-                    livreIdInput.value = '';
-                    currentLivre = null;
-                    alert('❌ Erreur de recherche: Vérifiez que le fichier ajax_search_livre.php existe');
-                    checkFormValidity();
-                });
-        });
-
-        function displayStudentInfo(student) {
-            document.getElementById('info-matricule').textContent = student.matricule;
-            document.getElementById('info-nom').textContent = `${student.prenom} ${student.nom}`;
-            document.getElementById('info-contact').textContent = student.contact || '-';
-            document.getElementById('info-adresse').textContent = student.adresse || '-';
-            
-            userIdInput.value = student.id;
-            studentInfoCard.classList.add('active');
-            studentInfoCard.classList.add('success');
-        }
-
-        function displayLivreInfo(livre) {
-            document.getElementById('livre-info-id').textContent = livre.id;
-            document.getElementById('livre-info-titre').textContent = livre.titre;
-            document.getElementById('livre-info-auteur').textContent = livre.auteur;
-            document.getElementById('livre-info-quantite').textContent = livre.quantite_disponible;
-            
-            // Type et durée standard de 15 jours
-            document.getElementById('livre-info-type').innerHTML = `
-                Standard
-                <span class="badge badge-standard">15 jours</span>
-            `;
-            
-            livreIdInput.value = livre.id;
-            livreInfoCard.classList.add('active');
-            livreInfoCard.classList.add('success');
-        }
-
-        function updateDates(livre) {
-            const dateEmprunt = new Date();
-            const dateRetour = new Date(dateEmprunt);
-            
-            // Délai fixe de 15 jours pour tous les livres
-            const jours = 15;
-            
-            dateRetour.setDate(dateRetour.getDate() + jours);
-            
-            dateEmpruntInput.value = formatDate(dateEmprunt);
-            dateRetourInput.value = formatDate(dateRetour);
-            
-            dateHint.textContent = `📌 Retour dans ${jours} jours (Délai standard)`;
-        }
-
-        function formatDate(date) {
-            const year = date.getFullYear();
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const day = String(date.getDate()).padStart(2, '0');
-            return `${year}-${month}-${day}`;
-        }
-
-        function checkFormValidity() {
-            const isValid = userIdInput.value && livreIdInput.value;
-            submitBtn.disabled = !isValid;
-            
-            if (isValid) {
-                submitBtn.style.opacity = '1';
-                submitBtn.style.cursor = 'pointer';
+            return response.json();
+        })
+        .then(data => {
+            console.log("📊 Données étudiant reçues:", data);
+            if (data.success) {
+                currentStudent = data.student;
+                displayStudentInfo(data);
             } else {
-                submitBtn.style.opacity = '0.5';
-                submitBtn.style.cursor = 'not-allowed';
+                showStudentError(data.message || 'Étudiant non trouvé');
             }
-        }
-
-        // Initialisation si livre pré-rempli
-        <?php if ($livre_prefilled): ?>
-        livreIdInput.value = '<?php echo $livre_prefilled['id']; ?>';
-        updateDates(<?php echo json_encode($livre_prefilled); ?>);
-        <?php endif; ?>
-
-        // Vérifier la validité au chargement
-        checkFormValidity();
-
-        // Mettre à jour la date de retour quand la date d'emprunt change
-        dateEmpruntInput.addEventListener('change', function() {
-            if (this.value) {
-                const dateEmprunt = new Date(this.value);
-                const dateRetour = new Date(dateEmprunt);
-                dateRetour.setDate(dateRetour.getDate() + 15);
-                dateRetourInput.value = formatDate(dateRetour);
-            }
+        })
+        .catch(error => {
+            console.error('❌ Erreur fetch étudiant:', error);
+            showStudentError('Erreur de connexion au serveur. Vérifiez que le fichier api/ajax_search_students.php existe.');
         });
-    </script>
+});
+
+// RECHERCHE LIVRE
+livreInput.addEventListener('blur', function() {
+    const livreId = this.value.trim();
+    
+    if (livreId.length === 0) {
+        resetLivreInfo();
+        return;
+    }
+
+    console.log("🔍 Recherche livre ID:", livreId);
+
+    // Afficher le loading
+    livreInfoCard.innerHTML = '<div style="text-align: center; padding: 20px;"><div class="loading"></div> Recherche du livre en cours...</div>';
+    livreInfoCard.classList.add('active');
+
+    // Appel AJAX
+    fetch(`${API_BASE_URL}ajax_search_livre.php?livre_id=${encodeURIComponent(livreId)}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Erreur HTTP: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            console.log("📊 Données livre reçues:", data);
+            if (data.success) {
+                currentLivre = data.livre;
+                displayLivreInfo(data.livre);
+            } else {
+                showLivreError(data.message || 'Livre non trouvé');
+            }
+            checkFormValidity();
+        })
+        .catch(error => {
+            console.error('❌ Erreur fetch livre:', error);
+            showLivreError('Erreur de connexion au serveur. Vérifiez que le fichier api/ajax_search_livre.php existe.');
+            checkFormValidity();
+        });
+});
+
+function displayStudentInfo(data) {
+    const student = data.student;
+    const typeEleve = data.type_eleve;
+    const abonnement = data.abonnement;
+    
+    let badgeClass = '';
+    let badgeText = '';
+    let statusHTML = '';
+    
+    if (typeEleve === 'interne') {
+        badgeClass = 'type-interne';
+        badgeText = '🎓 INTERNE';
+        statusHTML = '<div class="abonnement-interne">✅ Élève INTERNE - Accès gratuit</div>';
+        peutEmprunter = true;
+    } else {
+        badgeClass = 'type-externe';
+        if (abonnement.paye) {
+            badgeText = '💳 EXTERNE - ABONNÉ';
+            statusHTML = `<div class="abonnement-ok">✅ Abonnement actif<br>Montant: ${abonnement.montant.toLocaleString()} Ar<br>${abonnement.date_paiement ? 'Payé le: ' + abonnement.date_paiement : ''}</div>`;
+            peutEmprunter = true;
+        } else {
+            badgeText = '💳 EXTERNE - NON ABONNÉ';
+        statusHTML = `<div class="abonnement-warning">❌ Abonnement REQUIS<br>Montant: ${abonnement.montant.toLocaleString()} Ar/mois<br><a href="contact_paiement.php?user_id=${student.id}" style="color: #991b1b; text-decoration: underline; font-weight: bold;">👉 CONTACTER LE BIBLIOTHÉCAIRE POUR PAIEMENT</a></div>`;
+            peutEmprunter = false;
+        }
+    }
+    
+    studentInfoCard.innerHTML = `
+        <h4>
+            👤 Informations de l'étudiant
+            <span class="student-type-indicator ${badgeClass}">${badgeText}</span>
+        </h4>
+        <div class="info-row">
+            <span class="info-label">Matricule:</span>
+            <span class="info-value">${student.matricule}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Nom complet:</span>
+            <span class="info-value">${student.prenom} ${student.nom}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Type:</span>
+            <span class="info-value">${typeEleve === 'interne' ? 'Interne (gratuit)' : 'Externe (' + student.age + ')'}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Contact:</span>
+            <span class="info-value">${student.contact || 'Non renseigné'}</span>
+        </div>
+        ${statusHTML}
+    `;
+    
+    userIdInput.value = student.id;
+    studentInfoCard.classList.add('active');
+    studentInfoCard.classList.add(peutEmprunter ? 'success' : 'warning');
+    
+    checkFormValidity();
+}
+
+function displayLivreInfo(livre) {
+    livreInfoCard.innerHTML = `
+        <h4>📖 Informations du livre</h4>
+        <div class="info-row">
+            <span class="info-label">ID:</span>
+            <span class="info-value">${livre.id}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Titre:</span>
+            <span class="info-value">${livre.titre}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Auteur:</span>
+            <span class="info-value">${livre.auteur}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Catégorie:</span>
+            <span class="info-value">
+                ${livre.categorie} <span class="badge badge-standard">15 jours</span>
+            </span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Quantité disponible:</span>
+            <span class="info-value">${livre.quantite_disponible}</span>
+        </div>
+    `;
+    
+    livreIdInput.value = livre.id;
+    livreInfoCard.classList.add('active');
+    livreInfoCard.classList.add('success');
+}
+
+function showStudentError(message) {
+    studentInfoCard.innerHTML = `<div style="color: #991b1b; text-align: center; padding: 20px;">
+        <div style="font-size: 1.2em; margin-bottom: 10px;">❌ ${message}</div>
+        <small>Vérifiez le matricule et réessayez</small>
+    </div>`;
+    studentInfoCard.classList.add('active');
+    studentInfoCard.classList.add('error');
+    resetStudentInfo();
+}
+
+function showLivreError(message) {
+    livreInfoCard.innerHTML = `<div style="color: #991b1b; text-align: center; padding: 20px;">
+        <div style="font-size: 1.2em; margin-bottom: 10px;">❌ ${message}</div>
+        <small>Vérifiez l'ID du livre et réessayez</small>
+    </div>`;
+    livreInfoCard.classList.add('active');
+    livreInfoCard.classList.add('error');
+    resetLivreInfo();
+}
+
+function resetStudentInfo() {
+    userIdInput.value = '';
+    currentStudent = null;
+    peutEmprunter = false;
+    checkFormValidity();
+}
+
+function resetLivreInfo() {
+    livreIdInput.value = '';
+    currentLivre = null;
+    checkFormValidity();
+}
+
+function checkFormValidity() {
+    const hasStudent = userIdInput.value !== '';
+    const hasLivre = livreIdInput.value !== '';
+    const isValid = hasStudent && hasLivre && peutEmprunter;
+    
+    // Changer le bouton selon l'état
+    if (isValid) {
+        submitBtn.disabled = false;
+        submitBtn.className = 'btn-success';
+        submitBtn.innerHTML = '✅ ENREGISTRER L\'EMPRUNT - Cliquez ici !';
+    } else if (hasStudent && hasLivre && !peutEmprunter) {
+        submitBtn.disabled = true;
+        submitBtn.className = 'btn-danger';
+        submitBtn.innerHTML = '❌ ABONNEMENT REQUIS - Impossible d\'emprunter';
+    } else if (hasStudent && !hasLivre) {
+        submitBtn.disabled = true;
+        submitBtn.className = 'btn-primary';
+        submitBtn.innerHTML = '📚 Veuillez sélectionner un livre';
+    } else if (!hasStudent && hasLivre) {
+        submitBtn.disabled = true;
+        submitBtn.className = 'btn-primary';
+        submitBtn.innerHTML = '🎓 Veuillez sélectionner un étudiant';
+    } else {
+        submitBtn.disabled = true;
+        submitBtn.className = 'btn-primary';
+        submitBtn.innerHTML = '⏳ Veuillez sélectionner un étudiant et un livre';
+    }
+}
+
+// Initialisation
+<?php if ($livre_prefilled): ?>
+livreIdInput.value = '<?php echo $livre_prefilled['id']; ?>';
+<?php endif; ?>
+checkFormValidity();
+
+// Test de connexion au chargement
+console.log("🚀 Page chargée - URLs API:", API_BASE_URL);
+
+// Test direct des APIs
+fetch(`${API_BASE_URL}diagnostic.php`)
+    .then(response => response.json())
+    .then(data => console.log("✅ Diagnostic API:", data))
+    .catch(err => console.error("❌ Diagnostic API échoué:", err));
+</script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 setlocal
 
 REM --- Dossiers principaux ---
-set XAMPP_DIR=C:\xammp_amp
+set XAMPP_DIR=C:\xampp
 set APACHE_EXE=%XAMPP_DIR%\apache\bin\httpd.exe
 set MYSQL_EXE=%XAMPP_DIR%\mysql\bin\mysqld.exe
 set MYSQL_INI=%XAMPP_DIR%\mysql\bin\my.ini
@@ -30,10 +30,10 @@ if errorlevel 1 (
   echo MySQL déjà démarré.
 )
 
-REM --- Attendre un peu pour que les serveurs soient prêts ---
+REM --- Attendre un peu ---
 timeout /t 5 >nul
 
-REM --- Ouvrir le navigateur sur ton projet ---
+REM --- Ouvrir ton projet ---
 start "" "http://localhost/bibliotheque/"
 
 endlocal

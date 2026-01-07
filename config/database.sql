@@ -10,9 +10,7 @@ DROP TABLE IF EXISTS livres;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS utilisateurs;
 
--- =====================================================
--- TABLE: categories (AMÉLIORÉE)
--- =====================================================
+
 CREATE TABLE categories (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nom VARCHAR(100) NOT NULL UNIQUE,
@@ -541,3 +539,76 @@ SELECT '📚 Délai d\'emprunt:' AS '';
 SELECT '  Bibliothèque: 1 jour' AS '';
 SELECT '  Chambre: 15 jours' AS '';
 SELECT '📂 Catégorie par défaut: "Non classé"' AS '';
+
+
+-- Table pour les abonnements mensuels
+CREATE TABLE IF NOT EXISTS abonnements (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    utilisateur_id INT NOT NULL,
+    mois INT NOT NULL,
+    annee INT NOT NULL,
+    montant DECIMAL(10, 2) NOT NULL,
+    date_paiement DATETIME DEFAULT CURRENT_TIMESTAMP,
+    statut ENUM('actif', 'expire') DEFAULT 'actif',
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_abonnement (utilisateur_id, mois, annee)
+);
+
+-- Index pour améliorer les performances
+CREATE INDEX idx_utilisateur_date ON abonnements(utilisateur_id, annee, mois);
+CREATE INDEX idx_statut ON abonnements(statut);
+
+-- Table des abonnements mensuels pour élèves externes
+CREATE TABLE IF NOT EXISTS `abonnements` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `utilisateur_id` int(11) NOT NULL,
+  `mois` int(2) NOT NULL COMMENT 'Mois (1-12)',
+  `annee` int(4) NOT NULL COMMENT 'Année (ex: 2025)',
+  `montant` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `statut` enum('actif','inactif') NOT NULL DEFAULT 'actif',
+  `date_paiement` datetime DEFAULT CURRENT_TIMESTAMP,
+  `date_creation` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `utilisateur_id` (`utilisateur_id`),
+  KEY `idx_mois_annee` (`mois`, `annee`),
+  UNIQUE KEY `unique_abonnement` (`utilisateur_id`, `mois`, `annee`),
+  CONSTRAINT `fk_abonnement_utilisateur` 
+    FOREIGN KEY (`utilisateur_id`) 
+    REFERENCES `utilisateurs` (`id`) 
+    ON DELETE CASCADE 
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Index pour optimiser les recherches
+CREATE INDEX IF NOT EXISTS idx_statut ON abonnements(statut);
+CREATE INDEX IF NOT EXISTS idx_date_paiement ON abonnements(date_paiement);
+
+-- Exemple d'insertion d'abonnements de test
+-- INSERT INTO abonnements (utilisateur_id, mois, annee, montant, statut) 
+-- VALUES (10, 11, 2025, 6000, 'actif');  -- Pour Sitraka (13-17 ans)
+
+
+SELECT id, matricule, nom, prenom, age FROM utilisateurs LIMIT 10;
+INSERT INTO utilisateurs (matricule, nom, prenom, age, contact) VALUES
+('ETU2024001', 'Rakoto', 'Jean', NULL, '034 12 345 67'),
+('ETU2024002', 'Rabe', 'Marie', '13-17 ans', '033 12 345 68'),
+('ETU2024003', 'Randria', 'Pierre', '18 ans +', '032 12 345 69');
+ALTER TABLE abonnements ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+SELECT id, id_materiel, titre, auteur, quantite_disponible 
+FROM livres 
+WHERE quantite_disponible > 0;
+
+
+CREATE TABLE IF NOT EXISTS transactions_paiement (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    utilisateur_id INT NOT NULL,
+    operateur VARCHAR(50) NOT NULL,
+    numero_transaction VARCHAR(100) NOT NULL,
+    montant DECIMAL(10,2) NOT NULL,
+    statut ENUM('pending', 'success', 'failed') DEFAULT 'success',
+    date_transaction TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    INDEX idx_utilisateur (utilisateur_id),
+    INDEX idx_date (date_transaction),
+    INDEX idx_transaction (numero_transaction)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

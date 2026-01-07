@@ -623,6 +623,22 @@ require_once '../config/database.php';
                 </div>
             </div>
 
+              <!-- Card 4: Statistiques -->
+            <div class="card card-stats">
+                <div class="card-icon">📊</div>
+                <h3 class="card-title">Gestion Abonnement</h3>
+                <p class="card-description">reabonnement </p>
+                <div class="card-actions">
+                    <a href="../api/gestion_abonnements.php" class="card-link">
+                        <span class="card-link-icon">
+                            <span>📈</span>
+                            <span>Abonnement</span>
+                        </span>
+                        <span class="arrow">→</span>
+                    </a>
+                </div>
+            </div>
+
             <!-- Card 5: Import -->
             <div class="card card-import">
                 <div class="card-icon">📤</div>
@@ -743,4 +759,4 @@ require_once '../config/database.php';
         console.log('📱 Responsive: 100%');
     </script>
 </body>
-</html>
+</html> 
